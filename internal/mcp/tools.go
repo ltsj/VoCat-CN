@@ -51,7 +51,7 @@ func (s *Server) registerTools() {
 	}
 	mcp.AddTool(s.sdk, &mcp.Tool{
 		Name:        "sms_send",
-		Description: "Send an SMS over the cellular AT path. Barred destinations are rejected and the global hourly send limit applies. Messages sent here are not yet written to the web conversation history.",
+		Description: "Send an SMS over the cellular AT path. The global hourly send limit applies. Messages sent here are not yet written to the web conversation history.",
 	}, s.smsSend)
 	if s.options.SwitchESIM != nil {
 		mcp.AddTool(s.sdk, &mcp.Tool{

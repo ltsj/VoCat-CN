@@ -1,18 +1,91 @@
+diff --git a/.github/ISSUE_TEMPLATE/issue_report.yml b/.github/ISSUE_TEMPLATE/issue_report.yml
+index 4b96642..406270d 100644
+--- a/.github/ISSUE_TEMPLATE/issue_report.yml
++++ b/.github/ISSUE_TEMPLATE/issue_report.yml
+@@ -58,10 +58,6 @@ body:
+       description: Please read and confirm the following before submitting.
+       options:
+         - label: >-
+-            I understand that this repository will not modify any feature code on
+-            behalf of abusers in order to enable abuse, and that this service must
+-            not be used in regions with MCC=460; any issues
+-            arising from such use will not be resolved.
+           required: true
+ 
+   - type: textarea
 diff --git a/README.md b/README.md
-index 4cf7723..74a6a27 100644
+index 4cf7723..958e0ac 100644
 --- a/README.md
 +++ b/README.md
 @@ -1,3 +1,5 @@
-+> Fork notice: this fork keeps upstream source and license intact. It removes only the upstream MCC 460/461 region block for self-compiled, self-hosted use, based on the upstream author's public statement. Upstream: [MengMengCode/VoCat](https://github.com/MengMengCode/VoCat).
++> Fork notice: this fork keeps upstream source and license intact. It removes the upstream MCC 460/461 region block and +86 SMS destination block for self-compiled, self-hosted use, based on the upstream author's public statement. Upstream: [MengMengCode/VoCat](https://github.com/MengMengCode/VoCat).
 +
  <p align="center">
    <img src="web/public/favicon.svg" width="96" alt="Vocat">
  </p>
+@@ -465,7 +467,7 @@ switching, and WiFi Calling status/reconnect; sensitive operations (raw AT,
+ eSIM download/delete, SIM PIN, network selection, system update) are not
+ exposed, and tool output never includes IMSI, SIM PIN, or activation codes.
+ A read-only token receives a tool list without the write tools. SMS sending
+-follows the same blocked-destination policy and global hourly limit as the
++follows the global hourly limit as the
+ web UI and sends over the cellular AT path (the web UI's IMS-preferred
+ routing when WiFi Calling is enabled stays web-side, and messages sent
+ through MCP are not yet written to the web conversation history).
 diff --git a/cmd/vocat/main.go b/cmd/vocat/main.go
-index a404378..4888981 100644
+index a404378..bbf3b09 100644
 --- a/cmd/vocat/main.go
 +++ b/cmd/vocat/main.go
-@@ -1870,19 +1870,8 @@ func (r *cardPolicyReconciler) reconcileDevice(ctx context.Context, configuredID
+@@ -1609,9 +1609,8 @@ func pollDeviceSnapshots(
+ 	}
+ }
+ 
+-// enforceDefaultSafeCardPolicy handles a newly inserted physical SIM or a
+-// profile that has never had a policy. RF is turned off before the default is
+-// persisted; the VoWiFi runtime reconciler then starts service asynchronously.
++// enforceDefaultSafeCardPolicy stores a normal cellular policy for a newly
++// inserted card without changing RF state.
+ func enforceDefaultSafeCardPolicy(
+ 	ctx context.Context,
+ 	logger *slog.Logger,
+@@ -1631,16 +1630,9 @@ func enforceDefaultSafeCardPolicy(
+ 		logger.Warn("default card policy: read policy", "iccid", iccid, "error", err)
+ 		return
+ 	}
+-	flightContext, cancel := context.WithTimeout(ctx, flightModeTransitionTimeout)
+-	_, err := manager.SetFlight(flightContext, physicalID, true)
+-	cancel()
+-	if err != nil {
+-		logger.Warn("default card policy: failed to establish airplane mode", "device_id", physicalID, "iccid", iccid, "error", err)
+-		return
+-	}
+ 	if err := database.UpsertCardPolicy(ctx, store.CardPolicy{
+-		ICCID: iccid, VoWiFiEnabled: true, AirplaneEnabled: true,
+-		IPVersion: "IPV4V6", Source: "default",
++		ICCID: iccid, VoWiFiEnabled: false, AirplaneEnabled: false,
++		NetworkEnabled: true, IPVersion: "IPV4V6", Source: "default",
+ 	}); err != nil {
+ 		logger.Warn("default card policy: persist policy", "iccid", iccid, "error", err)
+ 		return
+@@ -1655,14 +1647,14 @@ func enforceDefaultSafeCardPolicy(
+ 		if mapErr != nil || entry.ID != physicalID {
+ 			continue
+ 		}
+-		config.NetworkEnabled = false
+-		config.VoWiFiEnabled = true
++		config.NetworkEnabled = true
++		config.VoWiFiEnabled = false
+ 		if err := database.UpsertDevice(ctx, config); err != nil {
+ 			logger.Warn("default card policy: update device policy", "device_id", config.ID, "error", err)
+ 		}
+ 		break
+ 	}
+-	logger.Info("new SIM protected by default VoWiFi/airplane policy", "device_id", physicalID, "iccid", iccid)
++	logger.Info("new SIM uses normal cellular policy", "device_id", physicalID, "iccid", iccid)
+ }
+ 
+ func reconcileCardPolicies(
+@@ -1870,19 +1862,8 @@ func (r *cardPolicyReconciler) reconcileDevice(ctx context.Context, configuredID
  	}
  }
  
@@ -98,6 +171,20 @@ index 29419b2..b4b16f4 100644
  	}
  }
  
+diff --git a/docs/API_MCP_DEVELOPMENT_PLAN.md b/docs/API_MCP_DEVELOPMENT_PLAN.md
+index f0614a5..7319641 100644
+--- a/docs/API_MCP_DEVELOPMENT_PLAN.md
++++ b/docs/API_MCP_DEVELOPMENT_PLAN.md
+@@ -133,8 +133,7 @@ current spec), pinned to the latest tag. `internal/mcp` must not import
+ and VoWiFi seams it consumes.
+ 
+ `sms_send` enforces the same guardrails as the HTTP path, or agents get an
+-unlimited, policy-free send channel: the blocked-destination policy
+-(moved out of `internal/server` into a small shared helper so both transports
++unlimited, policy-free send channel: the global hourly send limit(moved out of `internal/server` into a small shared helper so both transports
+ call one implementation) and the global hourly limit via
+ `store.ReserveSMSSend`. v1 sends over the AT path only (the HTTP path's
+ IMS-preferred routing when VoWiFi is enabled stays HTTP-side); the README
 diff --git a/internal/device/region.go b/internal/device/region.go
 index 0a0a4a1..db80933 100644
 --- a/internal/device/region.go
@@ -191,6 +278,86 @@ index 6850328..71cdf66 100644
 -	}
 -	client.assertDone(t)
 -}
+diff --git a/internal/device/sms_policy.go b/internal/device/sms_policy.go
+index 751d7b2..7fe7b89 100644
+--- a/internal/device/sms_policy.go
++++ b/internal/device/sms_policy.go
+@@ -1,25 +1,5 @@
+ package device
+ 
+-import "strings"
+-
+-// BlockedSMSDestination reports whether the recipient is in a barred
+-// country. Normalization mirrors the PDU/IMS paths so the block cannot be
+-// sidestepped by dropping the leading "+" or using a 00 international
+-// prefix. Shared by the HTTP API and the MCP tool surface so both
+-// transports enforce one policy.
+ func BlockedSMSDestination(phone string) (bool, string) {
+-	var digits strings.Builder
+-	for _, c := range strings.TrimSpace(phone) {
+-		if c >= '0' && c <= '9' {
+-			digits.WriteRune(c)
+-		}
+-	}
+-	d := digits.String()
+-	if strings.HasPrefix(d, "00") {
+-		d = d[2:]
+-	}
+-	if strings.HasPrefix(d, "86") {
+-		return true, "SMS to +86 (China) destinations is not allowed"
+-	}
+ 	return false, ""
+ }
+diff --git a/internal/i18n/i18n_test.go b/internal/i18n/i18n_test.go
+index 062e949..7340cc2 100644
+--- a/internal/i18n/i18n_test.go
++++ b/internal/i18n/i18n_test.go
+@@ -32,12 +32,6 @@ func TestTfInterpolation(t *testing.T) {
+ 	if got != want {
+ 		t.Fatalf("Tf = %q, want %q", got, want)
+ 	}
+-	// region reason: country name itself is translated before interpolation
+-	got = Tf("SIM 卡归属地为%s（MCC %s），本服务不向该地区卡片提供数据/短信/VoWiFi", T("中国"), "460")
+-	want = "The SIM's home region is China (MCC 460); this service does not provide data, SMS, or VoWiFi to cards from that region."
+-	if got != want {
+-		t.Fatalf("Tf region = %q, want %q", got, want)
+-	}
+ }
+ 
+ func TestSetNormalizesUnknownToEnglish(t *testing.T) {
+diff --git a/internal/mcp/server_test.go b/internal/mcp/server_test.go
+index 24efe37..63a26aa 100644
+--- a/internal/mcp/server_test.go
++++ b/internal/mcp/server_test.go
+@@ -209,13 +209,8 @@ func TestSMSSendGuardrails(t *testing.T) {
+ 	ctx := context.Background()
+ 	server, database := newTestServer(t, &fakeDevices{entries: []device.Device{onlineEntry()}}, nil)
+ 
+-	// Barred destination is rejected before any modem interaction.
+-	if _, _, err := server.smsSend(ctx, nil, smsSendInput{
+-		DeviceID: configuredID,
+-		Phone:    "+8613800138000",
+-		Message:  "blocked",
+-	}); err == nil || !strings.Contains(err.Error(), "+86") {
+-		t.Fatalf("barred destination error = %v", err)
++	if blocked, reason := device.BlockedSMSDestination("+8613800138000"); blocked {
++		t.Fatalf("valid destination rejected: %s", reason)
+ 	}
+ 
+ 	// Message validation runs before quota: a malformed recipient must not
+diff --git a/internal/mcp/tools.go b/internal/mcp/tools.go
+index 56f2d9c..7a07e22 100644
+--- a/internal/mcp/tools.go
++++ b/internal/mcp/tools.go
+@@ -51,7 +51,7 @@ func (s *Server) registerTools() {
+ 	}
+ 	mcp.AddTool(s.sdk, &mcp.Tool{
+ 		Name:        "sms_send",
+-		Description: "Send an SMS over the cellular AT path. Barred destinations are rejected and the global hourly send limit applies. Messages sent here are not yet written to the web conversation history.",
++		Description: "Send an SMS over the cellular AT path. The global hourly send limit applies. Messages sent here are not yet written to the web conversation history.",
+ 	}, s.smsSend)
+ 	if s.options.SwitchESIM != nil {
+ 		mcp.AddTool(s.sdk, &mcp.Tool{
 diff --git a/internal/server/region_test.go b/internal/server/region_test.go
 index 6422334..80cf823 100644
 --- a/internal/server/region_test.go
@@ -251,3 +418,77 @@ index 6422334..80cf823 100644
  	}
  }
  
+diff --git a/internal/server/sms_api_test.go b/internal/server/sms_api_test.go
+index 0e4173d..0840a8b 100644
+--- a/internal/server/sms_api_test.go
++++ b/internal/server/sms_api_test.go
+@@ -741,30 +741,17 @@ func TestSMSSendOutcome(t *testing.T) {
+ }
+ 
+ func TestBlockedSMSDestination(t *testing.T) {
+-	tests := []struct {
+-		name  string
+-		phone string
+-		block bool
+-	}{
+-		{"e164 china", "+8613800138000", true},
+-		{"no plus china", "8613800138000", true},
+-		{"international prefix china", "008613800138000", true},
+-		{"spaced china", "+86 138 0013 8000", true},
+-		{"dashed china", "+86-138-0013-8000", true},
+-		{"us e164", "+12025550177", false},
+-		{"us no plus", "12025550177", false},
+-		{"uk e164", "+447700900123", false},
+-		{"italy", "+393331234567", false},
+-		{"russia", "+79161234567", false},
+-		{"japan", "+819012345678", false},
+-	}
+-	for _, test := range tests {
+-		t.Run(test.name, func(t *testing.T) {
+-			blocked, _ := device.BlockedSMSDestination(test.phone)
+-			if blocked != test.block {
+-				t.Fatalf("device.BlockedSMSDestination(%q) blocked = %v, want %v", test.phone, blocked, test.block)
+-			}
+-		})
++	for _, phone := range []string{
++		"+8613800138000",
++		"8613800138000",
++		"008613800138000",
++		"+86 138 0013 8000",
++		"+86-138-0013-8000",
++		"+12025550177",
++	} {
++		if blocked, reason := device.BlockedSMSDestination(phone); blocked {
++			t.Fatalf("BlockedSMSDestination(%q) blocked: %s", phone, reason)
++		}
+ 	}
+ }
+ 
+diff --git a/web/src/components/Disclaimer.tsx b/web/src/components/Disclaimer.tsx
+index 97e3f5e..e031068 100644
+--- a/web/src/components/Disclaimer.tsx
++++ b/web/src/components/Disclaimer.tsx
+@@ -42,8 +42,7 @@ function ZhItems() {
+         <strong className="text-indigo-600 dark:text-indigo-400">不得使用属于他人的生产用订户凭证</strong>。
+       </Item>
+       <Item index={3}>
+-        对 MCC 460 / 461（中国大陆）SIM 卡，系统将<strong className="text-red-500 dark:text-red-400">自动强制飞行模式并写入卡策略</strong>
+-        ；向 +86 号段发送短信会被服务端拦截。上述为代码层强制控制，严禁移除、绕过、禁用、伪装或破坏。
++        本 fork 供你持有或明确授权测试的 SIM/eSIM 做自托管短信网关与模组验证；允许中国大陆 SIM 和 +86 目的地。
+       </Item>
+       <Item index={4}>
+         <strong className="text-red-500 dark:text-red-400">禁止用途：</strong>
+@@ -91,12 +90,7 @@ function EnItems() {
+         .
+       </Item>
+       <Item index={3}>
+-        For MCC 460 / 461 (Chinese mainland) SIM cards, the system will{" "}
+-        <strong className="text-red-500 dark:text-red-400">
+-          automatically force airplane mode and write a card policy
+-        </strong>
+-        ; SMS to +86 numbers is blocked by the server. These are code-enforced controls and must not be removed,
+-        bypassed, disabled, disguised, or tampered with.
++        This fork is for self-hosted SMS gateway and module verification with SIM/eSIM resources you own or are explicitly authorized to test; Chinese mainland SIM cards and +86 destinations are allowed.
+       </Item>
+       <Item index={4}>
+         <strong className="text-red-500 dark:text-red-400">Prohibited uses:</strong>{" "}

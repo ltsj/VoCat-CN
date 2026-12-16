@@ -42,8 +42,7 @@ function ZhItems() {
         <strong className="text-indigo-600 dark:text-indigo-400">不得使用属于他人的生产用订户凭证</strong>。
       </Item>
       <Item index={3}>
-        对 MCC 460 / 461（中国大陆）SIM 卡，系统将<strong className="text-red-500 dark:text-red-400">自动强制飞行模式并写入卡策略</strong>
-        ；向 +86 号段发送短信会被服务端拦截。上述为代码层强制控制，严禁移除、绕过、禁用、伪装或破坏。
+        本 fork 供你持有或明确授权测试的 SIM/eSIM 做自托管短信网关与模组验证；允许中国大陆 SIM 和 +86 目的地。
       </Item>
       <Item index={4}>
         <strong className="text-red-500 dark:text-red-400">禁止用途：</strong>
@@ -91,12 +90,7 @@ function EnItems() {
         .
       </Item>
       <Item index={3}>
-        For MCC 460 / 461 (Chinese mainland) SIM cards, the system will{" "}
-        <strong className="text-red-500 dark:text-red-400">
-          automatically force airplane mode and write a card policy
-        </strong>
-        ; SMS to +86 numbers is blocked by the server. These are code-enforced controls and must not be removed,
-        bypassed, disabled, disguised, or tampered with.
+        This fork is for self-hosted SMS gateway and module verification with SIM/eSIM resources you own or are explicitly authorized to test; Chinese mainland SIM cards and +86 destinations are allowed.
       </Item>
       <Item index={4}>
         <strong className="text-red-500 dark:text-red-400">Prohibited uses:</strong>{" "}

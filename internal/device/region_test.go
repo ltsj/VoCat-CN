@@ -94,4 +94,3 @@ func TestSetNetworkAllowedWhenSIMRegionUnknown(t *testing.T) {
 	}
 	client.assertDone(t)
 }
-

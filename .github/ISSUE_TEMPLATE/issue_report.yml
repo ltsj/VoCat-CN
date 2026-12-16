@@ -58,10 +58,6 @@ body:
       description: Please read and confirm the following before submitting.
       options:
         - label: >-
-            I understand that this repository will not modify any feature code on
-            behalf of abusers in order to enable abuse, and that this service must
-            not be used in regions with MCC=460; any issues
-            arising from such use will not be resolved.
           required: true
 
   - type: textarea

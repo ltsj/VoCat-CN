@@ -1,4 +1,4 @@
-> Fork notice: this fork keeps upstream source and license intact. It removes only the upstream MCC 460/461 region block for self-compiled, self-hosted use, based on the upstream author's public statement. Upstream: [MengMengCode/VoCat](https://github.com/MengMengCode/VoCat).
+> Fork notice: this fork keeps upstream source and license intact. It removes the upstream MCC 460/461 region block and +86 SMS destination block for self-compiled, self-hosted use, based on the upstream author's public statement. Upstream: [MengMengCode/VoCat](https://github.com/MengMengCode/VoCat).
 
 <p align="center">
   <img src="web/public/favicon.svg" width="96" alt="Vocat">
@@ -467,7 +467,7 @@ switching, and WiFi Calling status/reconnect; sensitive operations (raw AT,
 eSIM download/delete, SIM PIN, network selection, system update) are not
 exposed, and tool output never includes IMSI, SIM PIN, or activation codes.
 A read-only token receives a tool list without the write tools. SMS sending
-follows the same blocked-destination policy and global hourly limit as the
+follows the global hourly limit as the
 web UI and sends over the cellular AT path (the web UI's IMS-preferred
 routing when WiFi Calling is enabled stays web-side, and messages sent
 through MCP are not yet written to the web conversation history).

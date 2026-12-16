@@ -133,8 +133,7 @@ current spec), pinned to the latest tag. `internal/mcp` must not import
 and VoWiFi seams it consumes.
 
 `sms_send` enforces the same guardrails as the HTTP path, or agents get an
-unlimited, policy-free send channel: the blocked-destination policy
-(moved out of `internal/server` into a small shared helper so both transports
+unlimited, policy-free send channel: the global hourly send limit(moved out of `internal/server` into a small shared helper so both transports
 call one implementation) and the global hourly limit via
 `store.ReserveSMSSend`. v1 sends over the AT path only (the HTTP path's
 IMS-preferred routing when VoWiFi is enabled stays HTTP-side); the README

@@ -1609,9 +1609,8 @@ func pollDeviceSnapshots(
 	}
 }
 
-// enforceDefaultSafeCardPolicy handles a newly inserted physical SIM or a
-// profile that has never had a policy. RF is turned off before the default is
-// persisted; the VoWiFi runtime reconciler then starts service asynchronously.
+// enforceDefaultSafeCardPolicy stores a normal cellular policy for a newly
+// inserted card without changing RF state.
 func enforceDefaultSafeCardPolicy(
 	ctx context.Context,
 	logger *slog.Logger,
@@ -1631,16 +1630,9 @@ func enforceDefaultSafeCardPolicy(
 		logger.Warn("default card policy: read policy", "iccid", iccid, "error", err)
 		return
 	}
-	flightContext, cancel := context.WithTimeout(ctx, flightModeTransitionTimeout)
-	_, err := manager.SetFlight(flightContext, physicalID, true)
-	cancel()
-	if err != nil {
-		logger.Warn("default card policy: failed to establish airplane mode", "device_id", physicalID, "iccid", iccid, "error", err)
-		return
-	}
 	if err := database.UpsertCardPolicy(ctx, store.CardPolicy{
-		ICCID: iccid, VoWiFiEnabled: true, AirplaneEnabled: true,
-		IPVersion: "IPV4V6", Source: "default",
+		ICCID: iccid, VoWiFiEnabled: false, AirplaneEnabled: false,
+		NetworkEnabled: true, IPVersion: "IPV4V6", Source: "default",
 	}); err != nil {
 		logger.Warn("default card policy: persist policy", "iccid", iccid, "error", err)
 		return
@@ -1655,14 +1647,14 @@ func enforceDefaultSafeCardPolicy(
 		if mapErr != nil || entry.ID != physicalID {
 			continue
 		}
-		config.NetworkEnabled = false
-		config.VoWiFiEnabled = true
+		config.NetworkEnabled = true
+		config.VoWiFiEnabled = false
 		if err := database.UpsertDevice(ctx, config); err != nil {
 			logger.Warn("default card policy: update device policy", "device_id", config.ID, "error", err)
 		}
 		break
 	}
-	logger.Info("new SIM protected by default VoWiFi/airplane policy", "device_id", physicalID, "iccid", iccid)
+	logger.Info("new SIM uses normal cellular policy", "device_id", physicalID, "iccid", iccid)
 }
 
 func reconcileCardPolicies(
