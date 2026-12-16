@@ -120,7 +120,7 @@ index 0a0a4a1..db80933 100644
  // CardMCCMNC splits an IMSI into its mobile country code and mobile network
  // code. The MCC is the leading three digits and the MNC the following two or
 diff --git a/internal/device/region_test.go b/internal/device/region_test.go
-index 6850328..07da8ef 100644
+index 6850328..71cdf66 100644
 --- a/internal/device/region_test.go
 +++ b/internal/device/region_test.go
 @@ -2,8 +2,6 @@ package device
@@ -170,10 +170,11 @@ index 6850328..07da8ef 100644
  func TestSetNetworkAllowedForServedRegionSIM(t *testing.T) {
  	client := &transcriptClient{steps: []clientStep{
  		{command: "AT+CGACT?", response: okResponse("+CGACT: 1,0")},
-@@ -119,19 +95,3 @@ func TestSetNetworkAllowedWhenSIMRegionUnknown(t *testing.T) {
+@@ -118,20 +94,3 @@ func TestSetNetworkAllowedWhenSIMRegionUnknown(t *testing.T) {
+ 	}
  	client.assertDone(t)
  }
- 
+-
 -func TestSendSMSBlockedForRestrictedRegionSIM(t *testing.T) {
 -	client := &transcriptClient{}
 -	manager, id := newStartedTestManager(t, client)
