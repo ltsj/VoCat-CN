@@ -1,0 +1,63 @@
+name: sync-upstream
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vocat-cn-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'ltsj/VoCat-CN'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout cn-sms
+        uses: actions/checkout@v4
+        with:
+          ref: cn-sms
+          fetch-depth: 0
+
+      - name: Configure git
+        run: |
+          git config user.name ltsj
+          git config user.email 30733960+ltsj@users.noreply.github.com
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream https://github.com/MengMengCode/VoCat.git || true
+          git fetch upstream master --tags
+
+      - name: Apply patch to upstream
+        id: sync
+        run: |
+          upstream=$(git rev-parse upstream/master)
+          last_base=$(git log -1 --format=%B | sed -n 's/^Base-Commit: //p')
+          if [ "$upstream" = "$last_base" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git checkout -B cn-sms-sync "$upstream"
+          git apply --3way patches/cn-sms.patch
+          git add -A
+          git commit -m "chore: sync upstream $(date -u +%Y-%m-%d)" -m "Base-Commit: $upstream"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Push patched branch
+        if: steps.sync.outputs.changed == 'true'
+        run: |
+          git push --force-with-lease origin cn-sms-sync:cn-sms
+
+      - name: Trigger build
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.BUILD_TOKEN || github.token }}
+        run: |
+          gh workflow run release.yml --repo ltsj/vocat-build --ref main -f commit="${{ steps.sync.outputs.commit }}"

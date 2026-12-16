@@ -1,3 +1,5 @@
+> Fork notice: this fork keeps upstream source and license intact. It removes only the upstream MCC 460/461 region block for self-compiled, self-hosted use, based on the upstream author's public statement. Upstream: [MengMengCode/VoCat](https://github.com/MengMengCode/VoCat).
+
 <p align="center">
   <img src="web/public/favicon.svg" width="96" alt="Vocat">
 </p>

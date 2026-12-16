@@ -1870,19 +1870,8 @@ func (r *cardPolicyReconciler) reconcileDevice(ctx context.Context, configuredID
 	}
 }
 
-// cardPolicySourceRegionBlock marks a card policy that was written automatically
-// because the inserted SIM belongs to a region the product does not serve. It
-// doubles as the persistent record that the radio was forced off by us, so the
-// block survives restarts and can be lifted when an allowed card is detected.
 const cardPolicySourceRegionBlock = "auto_region_block"
 
-// enforceCardRegion applies the regional service policy for one refreshed
-// device. A SIM whose IMSI home MCC is blocked (mainland China, 460/461) is
-// denied service: the radio is forced into airplane mode and a blocking card
-// policy is persisted. The check is fail-open — it only acts on a positively
-// read blocked IMSI — and the lift path only runs once the current card is
-// positively confirmed to be allowed, so an unreadable IMSI never causes a
-// block or a spurious restore.
 func enforceCardRegion(
 	ctx context.Context,
 	logger *slog.Logger,
