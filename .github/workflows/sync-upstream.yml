@@ -54,10 +54,3 @@ jobs:
         if: steps.sync.outputs.changed == 'true'
         run: |
           git push --force-with-lease origin cn-sms-sync:cn-sms
-
-      - name: Trigger build
-        if: steps.sync.outputs.changed == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.BUILD_TOKEN || github.token }}
-        run: |
-          gh workflow run release.yml --repo ltsj/vocat-build --ref main -f commit="${{ steps.sync.outputs.commit }}"
